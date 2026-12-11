@@ -21,6 +21,7 @@ public partial class ProductListWindow : Window
     private readonly string _roleName;
     private readonly ObservableCollection<ProductCard> _cards = new ObservableCollection<ProductCard>();
     private readonly ICollectionView _view;
+    private bool _editorOpen;
 
     /// <summary>Признак того, что пользователь нажал «Выход» (нужно вернуть экран входа).</summary>
     public bool LogoutRequested { get; private set; }
@@ -67,6 +68,94 @@ public partial class ProductListWindow : Window
         }
 
         FilterPanel.Visibility = CanManage ? Visibility.Visible : Visibility.Collapsed;
+        AddProductButton.Visibility = IsAdmin ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Добавление товара: доступно только администратору.</summary>
+    private void AddProductClick(object sender, RoutedEventArgs e)
+    {
+        if (!IsAdmin)
+        {
+            MessageBox.Show(
+                "Добавление товаров доступно только администратору.",
+                "Недостаточно прав",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        OpenEditor(null);
+    }
+
+    /// <summary>Клик по карточке открывает форму редактирования выбранного товара.</summary>
+    private void ProductsListClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        ProductCard card = FindCard(e.OriginalSource as DependencyObject);
+        if (card == null)
+        {
+            return;
+        }
+
+        if (!IsAdmin)
+        {
+            MessageBox.Show(
+                "Редактирование товаров доступно только администратору.",
+                "Недостаточно прав",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        OpenEditor(card.Product.Id);
+    }
+
+    /// <summary>Показывает форму добавления или редактирования, запрещая второе такое окно.</summary>
+    private void OpenEditor(int? productId)
+    {
+        if (_editorOpen)
+        {
+            MessageBox.Show(
+                "Окно редактирования товара уже открыто. Закройте его, чтобы продолжить.",
+                "Окно уже открыто",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        _editorOpen = true;
+        try
+        {
+            ProductEditWindow editor = new ProductEditWindow(productId)
+            {
+                Owner = this,
+            };
+
+            if (editor.ShowDialog() == true)
+            {
+                LoadProducts();
+            }
+        }
+        finally
+        {
+            _editorOpen = false;
+        }
+    }
+
+    /// <summary>Ищет карточку товара, к которой относится нажатый элемент.</summary>
+    private static ProductCard FindCard(DependencyObject source)
+    {
+        DependencyObject current = source;
+        while (current != null)
+        {
+            if (current is FrameworkElement element && element.DataContext is ProductCard card)
+            {
+                return card;
+            }
+
+            current = System.Windows.Media.VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
     }
 
     /// <summary>Загрузка товаров из базы данных вместе со справочниками.</summary>
